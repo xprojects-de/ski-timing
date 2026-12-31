@@ -24,6 +24,7 @@ public:
   void reset_handler(AsyncWebServerRequest *request);
   void discard_handler(AsyncWebServerRequest *request);
   void status_handler(AsyncWebServerRequest *request);
+  void live_handler(AsyncWebServerRequest *request);
   void enableContinuousMode_handler(AsyncWebServerRequest *request);
   void disableContinuousMode_handler(AsyncWebServerRequest *request);
   void ping_handler(AsyncWebServerRequest *request);

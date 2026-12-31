@@ -66,6 +66,28 @@ void CustomWebserver::status_handler(AsyncWebServerRequest *request) {
   request->send(response);
 }
 
+// Line 1: number of stored times, so the page reloads /data only when it changed.
+// Line 2: time on course so far of every racer in ms, oldest first, comma-separated (empty if nobody is on course).
+void CustomWebserver::live_handler(AsyncWebServerRequest *request) {
+  if (fs_instance == nullptr || sw_instance == nullptr) {
+    request->send(500, "text/plain", "No FS or SW instance");
+    return;
+  }
+
+  int64_t runningMs[STOPWATCH_MAX_ON_COURSE];
+  const int racers = sw_instance->getRunningTimes(runningMs, STOPWATCH_MAX_ON_COURSE);
+
+  char body[128];
+  int length = snprintf(body, sizeof(body), "%d\n", fs_instance->getCount());
+  for (int i = 0; i < racers && length < (int)sizeof(body); i++) {
+    length += snprintf(body + length, sizeof(body) - length, i == 0 ? "%lld" : ",%lld", runningMs[i]);
+  }
+
+  AsyncWebServerResponse *response = request->beginResponse(200, "text/plain", body);
+  response->addHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+  request->send(response);
+}
+
 void CustomWebserver::discard_handler(AsyncWebServerRequest *request) {
 
   if (sw_instance == nullptr) {
@@ -142,6 +164,10 @@ void CustomWebserver::init(CFs *fs_inst, StopWatch *sw_inst) {
 
   server->on("/status", HTTP_GET, [this](AsyncWebServerRequest *request) {
     this->status_handler(request);
+  });
+
+  server->on("/live", HTTP_GET, [this](AsyncWebServerRequest *request) {
+    this->live_handler(request);
   });
 
   server->on("/discard", HTTP_GET, [this](AsyncWebServerRequest *request) {

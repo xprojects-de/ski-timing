@@ -1,13 +1,13 @@
 ---
 name: ski-timing-code-review
-description: "Full non-diff, multi-agent review of the current state of the ski-timing firmware (start and finish sketch): the button/trigger path from ISR to LoRa packet or recorded time, the LoRa layer (FreeRTOS task, TX/RX queues, ST- prefix, burst and duplicate filter), the RTT time synchronization (sync/syncack/syncfin, median of 15 offsets, reset detection), the stopwatch (start-time queue, normal and continuous mode, debounce, time-domain conversion, integer ms), the CSV on LittleFS and the finish unit's web server and page, the access point, display, battery task and deep sleep - and the drift between the duplicated modules of both sketches. Walks every race-day failure case (packet lost, start unit rebooted, three racers on course, fall, helper reloading the page, battery low, hours of uptime). Asks which parts to review. Follows the shared review base (no hallucination, no over-optimisation, decision register, at most 10 verified findings, fix packages with a board test each). Use when the user invokes /ski-timing-code-review or asks for a code review of the start/finish firmware - NOT a diff/branch/PR comparison."
+description: "Full non-diff, multi-agent review of the current state of the ski-timing firmware (start and finish sketch): the button/trigger path from ISR to LoRa packet or recorded time, the LoRa layer (FreeRTOS task, TX/RX queues, ST- prefix, burst and duplicate filter), the RTT time synchronization (sync/syncack/syncfin, median of 15 offsets, reset detection), the stopwatch (start-time queue, normal and continuous mode, debounce, time-domain conversion, integer ms), the CSV on LittleFS and the finish unit's web server and page, the access point, display, battery task and deep sleep - and the drift between the duplicated modules of both sketches. Walks every race-day failure case (packet lost, start unit rebooted, five racers on course, fall, helper reloading the page, battery low, hours of uptime). Asks which parts to review. Follows the shared review base (no hallucination, no over-optimisation, decision register, at most 10 verified findings, fix packages with a board test each). Use when the user invokes /ski-timing-code-review or asks for a code review of the start/finish firmware - NOT a diff/branch/PR comparison."
 ---
 
 ## What this does
 
 A read-only review of the **whole current firmware**, both sketches, as it would behave at a race: a helper presses
 the start gate, the start unit's ISR takes a µs timestamp, the packet `ST-time:<µs>` goes out three times over LoRa,
-the finish unit drops the duplicates, keeps the start in a queue of three, the light barrier fires, the finish
+the finish unit drops the duplicates, keeps the start in a queue of five, the light barrier fires, the finish
 timestamp is moved into the start unit's time domain with the synced offset, the elapsed ms are appended to
 `/times.csv` and shown on the display and the web page a helper's phone has open. Before any of that works, 15
 sync round-trips must have produced a median offset. Everything runs on battery for hours, with a button that also
@@ -56,7 +56,7 @@ Serial log tags: `[LORA]`, `[SYNC]`, `[TIMESYNC]`, `[STOPWATCH]`, `[BTN]`, `[HEA
    in the same domain; `offset = t1 + halfRtt - t2` has the sign the subtraction needs; all arithmetic is 64-bit
    signed before the division to ms; nothing is truncated into `int` before `snprintf("%d")`; the median of an odd
    sample count is the middle element; a result is never written when the offset is not yet valid.
-2. **Does the right start meet the right finish?** FIFO of three in normal mode, oldest consumed per finish; a fall
+2. **Does the right start meet the right finish?** FIFO of five in normal mode, oldest consumed per finish; a fall
    (1 s press or `/discard`) removes exactly the oldest; the fourth start is refused *visibly*; continuous mode keeps
    one reference and never pops it; a mode toggle or reset empties the queue and the stopwatch state together.
 3. **Does sync complete, and recover?** 15 completed round-trips with a `syncfin` matching its pending `sync`; a
@@ -95,7 +95,7 @@ on a short course is impossible, but a finish button pressed by mistake first) �
 `syncfin` lost (pending entry stays) · `syncfin` for an old `t1` · a `sync` arriving while a `syncfin` is pending ·
 the start unit rebooted mid-race (`t1` back to near 0) · the finish unit rebooted mid-race (queue, offset and
 `_lastId` after boot) · both booted, start unit powered on 10 minutes after the finish unit (offset in the order of
-600 s, sign) · three racers on course, a fourth starts · a fall: 1 s press, `/discard`, both · the finish barrier
+600 s, sign) · five racers on course, a sixth starts · a fall: 1 s press, `/discard`, both · the finish barrier
 fires twice within 1 s (second racer close behind, or a ski) · a racer crosses during the 2 s burst cooldown of the
 start · the finish button held 1.2 s by accident · 4 s by accident (times cleared) · 7.5 s with the display off ·
 wake from deep sleep by the gate (is the wake press also a start?) · continuous mode: first trigger before sync is

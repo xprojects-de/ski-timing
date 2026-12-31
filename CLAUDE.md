@@ -71,8 +71,9 @@ timestamps (`time:`) are ignored until sync is complete.
 - Start timestamps are converted once on arrival into finish-local µs (`start - offset`, valid because
   `time:` is only accepted while synced); finish timestamps stay finish-local, `elapsed = finish - start`,
   stored in **milliseconds as integer**. A later re-sync therefore cannot change a racer already on course.
-- **Normal mode**: FIFO queue of up to 3 start times (3 racers on course at once). Each finish
-  consumes the oldest start. Finish debounce 1 s.
+- **Normal mode**: FIFO of up to 5 start times (`STOPWATCH_MAX_ON_COURSE`, 5 racers on course at once). Each
+  finish consumes the oldest start. Finish debounce 1 s. For the web page a second queue of length 1 holds
+  the list of the last starts (a FreeRTOS queue shows only its head); timing never reads it.
 - **Continuous mode**: the first trigger sets a single reference start; every following finish
   records the time since that reference (lap/split style). Debounce 50 ms — timed by hand on the
   button, never with the light barrier. Switching modes resets the stopwatch and clears the CSV.
@@ -98,7 +99,8 @@ stopwatch debounce), shared with the PRG button, which works unchanged.
 
 ### Finish web interface
 Join WiFi `time-control` (password `time-control`) and open `http://192.168.4.1/`.
-Routes (all `GET`): `/` UI, `/data` raw CSV, `/status` (`normal`/`continuous`), `/discard`,
+Routes (all `GET`): `/` UI, `/data` raw CSV, `/status` (`normal`/`continuous`), `/live` (line 1: number
+of stored times, line 2: running times in ms of the racers on course, oldest first; polled every second), `/discard`,
 `/reset`, `/enableContinuousMode`, `/disableContinuousMode`, `/ping`. No authentication — by
 design, see [SECURITY.md](SECURITY.md).
 

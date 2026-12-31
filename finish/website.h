@@ -31,12 +31,16 @@ const char index_html[] PROGMEM = R"rawliteral(
     <button class="btn btn-danger" id="discardBtn" onclick="discardStarter()">⚠️ Sturz: Läufer aus Queue entfernen</button>
     <button class="btn btn-mode-normal" id="modeBtn" onclick="toggleMode()">🔄 Modus: Normal → Continuous</button>
     <button class="btn btn-secondary" id="resetBtn" onclick="resetAll()">🗑️ Alle Zeiten löschen (Reset)</button>
+    <table class="tabelle" id="running">
+        </table>
     <table class="tabelle" id="results">
         </table>
 
     <script>
         let isUpdating = false;
         let isContinuous = false;  // Spiegelt den aktuellen Modus des Geräts
+        let isLiveUpdating = false;
+        let lastCount = -1;  // number of stored times of the last /live answer, -1 = none yet
 
         function applyModeButton(continuous) {
           isContinuous = continuous;
@@ -76,6 +80,53 @@ const char index_html[] PROGMEM = R"rawliteral(
               alert("Verbindung zum Zeitmessgerät verloren!");
             })
             .finally(() => { btn.disabled = false; });
+        }
+
+        // The device calculates the running times, the page only shows them.
+        function showRunning(times) {
+          let tableHTML = "<thead><tr><th>Auf der Strecke</th><th>Laufzeit (s)</th></tr></thead><tbody>";
+
+          if (times.length === 0) {
+            tableHTML += "<tr><td colspan='2'>Kein Läufer auf der Strecke</td></tr>";
+          }
+
+          times.forEach((ms, i) => {
+            tableHTML += "<tr><td>Läufer " + (i + 1) + "</td><td><strong>" + (ms / 1000).toFixed(1) + " s</strong></td></tr>";
+          });
+
+          tableHTML += "</tbody>";
+          document.getElementById('running').innerHTML = tableHTML;
+        }
+
+        function updateLive() {
+          // Polled every second: never stack requests when the WiFi is slow
+          if (isLiveUpdating) return;
+          isLiveUpdating = true;
+
+          // Connecting alone was measured at up to 5.5 s on a weak link, so give up only after 10 s
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+          fetch('/live', { signal: controller.signal })
+            .then(response => response.text())
+            .then(text => {
+              const lines = text.split('\n');
+              const count = parseInt(lines[0]);
+              const times = lines[1] ? lines[1].split(',').map(Number) : [];
+
+              showRunning(times);
+
+              // Only a shortcut so a new time shows at once: the results are reloaded by their own timer anyway
+              if (!isNaN(count) && count !== lastCount) {
+                lastCount = count;
+                updateTable();
+              }
+            })
+            .catch(err => console.error("Live-Fehler:", err))
+            .finally(() => {
+              clearTimeout(timeoutId);
+              isLiveUpdating = false;
+            });
         }
 
         function updateTable() {
@@ -143,7 +194,9 @@ const char index_html[] PROGMEM = R"rawliteral(
 
         // Auch den Modus: er kann am Gerät (4 s halten) oder von einem anderen Handy gewechselt werden
         setInterval(() => { updateTable(); fetchStatus(); }, 3000);
+        setInterval(updateLive, 1000);
         updateTable();
+        updateLive();
         fetchStatus();
 
         function discardStarter() {          if (!confirm("Älteste Startzeit verwerfen?\n(z.B. wegen Sturz oder Fehlstart)\n\nDiese Aktion kann nicht rückgängig gemacht werden!")) return;
@@ -152,7 +205,7 @@ const char index_html[] PROGMEM = R"rawliteral(
           fetch('/discard')
             .then(response => {
               if (response.ok) {
-                updateTable();
+                updateLive();
               } else {
                 response.text().then(msg => alert("Fehler: " + msg));
               }
@@ -174,6 +227,7 @@ const char index_html[] PROGMEM = R"rawliteral(
             .then(response => {
               if (response.ok) {
                 updateTable();
+                updateLive();
               } else {
                 alert("Fehler beim Reset!");
               }

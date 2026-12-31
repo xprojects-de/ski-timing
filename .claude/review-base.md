@@ -73,7 +73,7 @@ The goal is lean, readable firmware (CLAUDE.md "Code style"). A review that reco
 configuration options, a protocol redesign or a "proper" RTOS architecture for a case nobody has makes the code worse.
 
 - **Damage today, not in theory.** A finding needs a concrete scenario with today's code and use (or a use certain to
-  come): a race with up to 3 racers on course, sessions of several hours on battery, two units a few hundred metres
+  come): a race with up to 5 racers on course, sessions of several hours on battery, two units a few hundred metres
   apart, helpers pressing buttons. "Could overflow after 584,000 years of µs" is not a finding; "the 3-deep start queue
   silently drops the fourth racer's start" is (if the code does that).
 - **This limits what gets recommended, never what gets looked at.** ISR safety, FreeRTOS concurrency (shared state
