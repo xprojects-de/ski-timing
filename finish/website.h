@@ -1,57 +1,104 @@
 const char index_html[] PROGMEM = R"rawliteral(
 <!DOCTYPE html>
-<html>
+<html lang="de">
 <head>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta charset="UTF-8">
+    <title>Ski Timing</title>
     <style>
-        body { font-family: Arial; text-align: center; margin: 0 auto; background-color: #f4f4f4; }
-        h1 { color: #333; margin-top: 20px; }
-        .tabelle { width: 95%; max-width: 600px; margin: 20px auto; border-collapse: collapse; background: white; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
-        .tabelle td, .tabelle th { border: 1px solid #ddd; padding: 12px; font-size: 1.1em; }
-        .tabelle th { background-color: #04AA6D; color: white; position: sticky; top: 0; }
-        .tabelle tr:nth-child(even) { background-color: #f9f9f9; }
-        .tabelle tr:hover { background-color: #f1f1f1; }
-        .btn { padding: 12px 24px; font-size: 1.1em; margin: 15px auto; border: none; border-radius: 5px; cursor: pointer; display: block; width: 95%; max-width: 600px; }
-        .btn-danger { background-color: #f44336; color: white; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
-        .btn-danger:hover { background-color: #da190b; }
-        .btn-danger:disabled { background-color: #aaa; cursor: not-allowed; }
-        .btn-secondary { background-color: #555; color: white; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
-        .btn-secondary:hover { background-color: #333; }
-        .btn-secondary:disabled { background-color: #aaa; cursor: not-allowed; }
-        .btn-mode-normal  { background-color: #2196F3; color: white; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
-        .btn-mode-normal:hover  { background-color: #1565C0; }
-        .btn-mode-continuous { background-color: #FF9800; color: white; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
-        .btn-mode-continuous:hover { background-color: #E65100; }
-        .btn-mode-normal:disabled, .btn-mode-continuous:disabled { background-color: #aaa; cursor: not-allowed; }
+        /* No external fonts or files: the page is served on the slope without internet. */
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #eef2f6; color: #0f172a; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+        header { background: #0f172a; color: #fff; }
+        .bar { display: flex; align-items: center; justify-content: space-between; }
+        .wrap { max-width: 560px; margin: 0 auto; padding: 0 14px; }
+        header .wrap { padding-top: 14px; padding-bottom: 14px; }
+        h1 { margin: 0; font-size: 1.15rem; letter-spacing: .01em; }
+        h1 span { display: block; margin-top: 2px; font-size: .75rem; font-weight: 400; color: #94a3b8; }
+        .link { display: flex; align-items: center; gap: 7px; font-size: .8rem; color: #cbd5e1; }
+        .dot { width: 9px; height: 9px; border-radius: 50%; background: #64748b; }
+        .dot.on { background: #22c55e; }
+        .dot.off { background: #ef4444; }
+
+        .card { margin: 14px 0; background: #fff; border: 1px solid #dbe2ea; border-radius: 12px; overflow: hidden; }
+        .card > .bar { padding: 12px 14px; border-bottom: 1px solid #e8edf2; }
+        h2 { margin: 0; font-size: .78rem; text-transform: uppercase; letter-spacing: .07em; color: #475569; }
+        .badge { min-width: 26px; padding: 2px 9px; border-radius: 99px; background: #e8edf2; color: #334155; font-size: .8rem; font-weight: 600; text-align: center; }
+        .csv { margin-left: 10px; color: #1d4ed8; font-size: .85rem; font-weight: 600; text-decoration: none; }
+
+        .row { display: flex; align-items: baseline; justify-content: space-between; padding: 11px 14px; border-bottom: 1px solid #eef2f6; }
+        .row:last-child { border-bottom: none; }
+        .row .name { color: #475569; }
+        .time { font-weight: 700; font-variant-numeric: tabular-nums; }
+        .time small { margin-left: 3px; font-size: .8rem; font-weight: 500; color: #64748b; }
+        #running .time { font-size: 1.6rem; }
+        #running .row:first-child { background: #eff6ff; }
+        #running .row:first-child .name { color: #1d4ed8; font-weight: 600; }
+        /* About 8 rows, then the list scrolls inside the card so the page stays short with 100 times. */
+        #results { max-height: 23rem; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+        #results .row:first-child .time { color: #15803d; }
+        .empty { padding: 18px 14px; color: #64748b; text-align: center; }
+        .foot { padding: 12px 14px; border-top: 1px solid #e8edf2; }
+
+        .btn { display: block; width: 100%; padding: 12px 14px; border: 1px solid #cbd5e1; border-radius: 9px; background: #fff; color: #0f172a; font: inherit; font-weight: 600; cursor: pointer; }
+        .btn + .btn { margin-top: 10px; }
+        .btn:active { background: #f1f5f9; }
+        .btn:disabled { opacity: .5; cursor: not-allowed; }
+        .btn-danger { border-color: #fca5a5; color: #b91c1c; }
+        .btn-danger:active { background: #fef2f2; }
     </style>
 </head>
 <body>
-    <h1>Ski Timing</h1>
-    <button class="btn btn-danger" id="discardBtn" onclick="discardStarter()">⚠️ Sturz: Läufer aus Queue entfernen</button>
-    <button class="btn btn-mode-normal" id="modeBtn" onclick="toggleMode()">🔄 Modus: Normal → Continuous</button>
-    <button class="btn btn-secondary" id="resetBtn" onclick="resetAll()">🗑️ Alle Zeiten löschen (Reset)</button>
-    <table class="tabelle" id="running">
-        </table>
-    <table class="tabelle" id="results">
-        </table>
+    <header>
+        <div class="wrap bar">
+            <h1>Ski Timing<span>Ziel &middot; Modus <b id="mode">&ndash;</b></span></h1>
+            <div class="link"><span class="dot" id="linkDot"></span><span id="linkText">Verbinde &hellip;</span></div>
+        </div>
+    </header>
+
+    <div class="wrap">
+        <section class="card">
+            <div class="bar"><h2>Auf der Strecke</h2><span class="badge" id="runningCount">0</span></div>
+            <div id="running"></div>
+            <div class="foot">
+                <button class="btn btn-danger" id="discardBtn" onclick="discardStarter()">Sturz: ältesten Läufer entfernen</button>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="bar">
+                <h2>Ergebnisse</h2>
+                <div><span class="badge" id="resultCount">0</span><a class="csv" href="/data" download="times.csv">CSV</a></div>
+            </div>
+            <div id="results"></div>
+        </section>
+
+        <section class="card">
+            <div class="bar"><h2>Verwaltung</h2></div>
+            <div class="foot" style="border-top: none">
+                <button class="btn" id="modeBtn" onclick="toggleMode()">Modus wechseln</button>
+                <button class="btn btn-danger" id="resetBtn" onclick="resetAll()">Alle Zeiten löschen</button>
+            </div>
+        </section>
+    </div>
 
     <script>
         let isUpdating = false;
         let isContinuous = false;  // Spiegelt den aktuellen Modus des Geräts
         let isLiveUpdating = false;
+        let shownCsv = null;  // CSV text the results list was built from
         let lastCount = -1;  // number of stored times of the last /live answer, -1 = none yet
 
         function applyModeButton(continuous) {
           isContinuous = continuous;
-          const btn = document.getElementById('modeBtn');
-          if (continuous) {
-            btn.className = 'btn btn-mode-continuous';
-            btn.textContent = '🔄 Modus: Continuous → Normal';
-          } else {
-            btn.className = 'btn btn-mode-normal';
-            btn.textContent = '🔄 Modus: Normal → Continuous';
-          }
+          document.getElementById('mode').textContent = continuous ? 'Continuous' : 'Normal';
+          document.getElementById('modeBtn').textContent = continuous ? 'Auf Modus Normal wechseln' : 'Auf Modus Continuous wechseln';
+        }
+
+        // Shows whether the last /live poll reached the device, so a frozen page is not mistaken for a quiet course.
+        function showLink(connected) {
+          document.getElementById('linkDot').className = connected ? 'dot on' : 'dot off';
+          document.getElementById('linkText').textContent = connected ? 'Verbunden' : 'Keine Verbindung';
         }
 
         function fetchStatus() {
@@ -84,18 +131,19 @@ const char index_html[] PROGMEM = R"rawliteral(
 
         // The device calculates the running times, the page only shows them.
         function showRunning(times) {
-          let tableHTML = "<thead><tr><th>Auf der Strecke</th><th>Laufzeit (s)</th></tr></thead><tbody>";
+          let html = "";
 
           if (times.length === 0) {
-            tableHTML += "<tr><td colspan='2'>Kein Läufer auf der Strecke</td></tr>";
+            html = "<div class='empty'>Kein Läufer auf der Strecke</div>";
           }
 
           times.forEach((ms, i) => {
-            tableHTML += "<tr><td>Läufer " + (i + 1) + "</td><td><strong>" + (ms / 1000).toFixed(1) + " s</strong></td></tr>";
+            const name = i === 0 ? "Nächster im Ziel" : "Läufer " + (i + 1);
+            html += "<div class='row'><span class='name'>" + name + "</span><span class='time'>" + (ms / 1000).toFixed(1) + "<small>s</small></span></div>";
           });
 
-          tableHTML += "</tbody>";
-          document.getElementById('running').innerHTML = tableHTML;
+          document.getElementById('running').innerHTML = html;
+          document.getElementById('runningCount').textContent = times.length;
         }
 
         function updateLive() {
@@ -115,6 +163,7 @@ const char index_html[] PROGMEM = R"rawliteral(
               const times = lines[1] ? lines[1].split(',').map(Number) : [];
 
               showRunning(times);
+              showLink(true);
 
               // Only a shortcut so a new time shows at once: the results are reloaded by their own timer anyway
               if (!isNaN(count) && count !== lastCount) {
@@ -122,7 +171,10 @@ const char index_html[] PROGMEM = R"rawliteral(
                 updateTable();
               }
             })
-            .catch(err => console.error("Live-Fehler:", err))
+            .catch(err => {
+              console.error("Live-Fehler:", err);
+              showLink(false);
+            })
             .finally(() => {
               clearTimeout(timeoutId);
               isLiveUpdating = false;
@@ -148,9 +200,13 @@ const char index_html[] PROGMEM = R"rawliteral(
               return response.text();
             })
             .then(csv => {
+              // Rebuilding jumps back to the newest time, so leave the list alone while nothing changed
+              if (csv === shownCsv) return;
+              shownCsv = csv;
+
               let lines = csv.trim().split('\n').filter(line => line.length > 0);
               
-              let tableHTML = "<thead><tr><th>Nr.</th><th>Zeit (s)</th></tr></thead><tbody>";
+              let tableHTML = "";
               
               for (let i = lines.length - 1; i >= 0; i--) {
                 let line = lines[i].trim();
@@ -164,7 +220,7 @@ const char index_html[] PROGMEM = R"rawliteral(
                   floatTime = floatTime / 1000.0;
                   let formattedTime = isNaN(floatTime) ? parts[1] : floatTime.toFixed(2);
 
-                  tableHTML += "<tr><td>" + runNumber + "</td><td><strong>" + formattedTime + " s</strong></td></tr>";
+                  tableHTML += "<div class='row'><span class='name'>Nr. " + runNumber + "</span><span class='time'>" + formattedTime + "<small>s</small></span></div>";
                 } else {
                   // Fallback für altes Format (nur Zeit)
                   let floatTime = parseFloat(line);
@@ -172,12 +228,18 @@ const char index_html[] PROGMEM = R"rawliteral(
                   let formattedTime = isNaN(floatTime) ? line : floatTime.toFixed(2);
                   let runNumber = i + 1;
 
-                  tableHTML += "<tr><td>" + runNumber + "</td><td><strong>" + formattedTime + " s</strong></td></tr>";
+                  tableHTML += "<div class='row'><span class='name'>Nr. " + runNumber + "</span><span class='time'>" + formattedTime + "<small>s</small></span></div>";
                 }
               }
               
-              tableHTML += "</tbody>";
-              document.getElementById('results').innerHTML = tableHTML;
+              if (lines.length === 0) {
+                tableHTML = "<div class='empty'>Noch keine Zeiten</div>";
+              }
+
+              const results = document.getElementById('results');
+              results.innerHTML = tableHTML;
+              results.scrollTop = 0;  // a new time must be seen at once, wherever the list was scrolled to
+              document.getElementById('resultCount').textContent = lines.length;
             })
             .catch(err => {
               if (err.name === 'AbortError') {
