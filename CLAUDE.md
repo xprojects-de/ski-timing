@@ -98,11 +98,20 @@ if the pulse lasted ≥ 1 ms. Repeats are dropped by the existing lockouts (star
 stopwatch debounce), shared with the PRG button, which works unchanged.
 
 ### Finish web interface
-Join WiFi `time-control` (password `time-control`) and open `http://192.168.4.1/`.
+Join WiFi `time-control` (password `time-control`) and open `http://192.168.4.1/`. The access point is fixed
+to channel 6 (`AP_CHANNEL`): Apple devices hop to channel 6 for AirDrop (AWDL), on channel 1 a Mac lost
+30-50 % of its pings.
 Routes (all `GET`): `/` UI, `/data` raw CSV, `/status` (`normal`/`continuous`), `/live` (line 1: number
 of stored times, line 2: running times in ms of the racers on course, oldest first; polled every second), `/discard`,
 `/reset`, `/enableContinuousMode`, `/disableContinuousMode`, `/ping`. No authentication — by
 design, see [SECURITY.md](SECURITY.md).
+
+The page is one self-contained string in `website.h` (HTML, CSS and JS, no framework, no external files -
+there is no internet on the slope). It polls `/live` every second (abort after 10 s, drives the connection
+dot) and, on its own timer, `/data` and `/status` every 3 s; `/data` never depends on `/live` answering.
+The results list scrolls inside its card and is rebuilt only when the CSV text changed, then jumps to the top
+so the newest time is visible. Confirmations and error messages use the page's own dialog (`ask()` /
+`notify()`) with tall buttons instead of `confirm()` / `alert()` - the page is used outdoors with cold fingers.
 
 ## Reviews
 

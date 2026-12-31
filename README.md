@@ -11,8 +11,10 @@ finish trigger the same way and keeps a queue of elapsed times. Everything runs 
 battery power, with an OLED status display and no need for a network or the internet.
 
 The finish unit's built-in web page (its own WiFi access point) shows the recorded times and,
-refreshed every second, the running time of each racer on course (up to 5 at once). It can download
-the recorded times as a simple `id,time` CSV. That raw export is exactly the kind of timing-device output
+refreshed every second, the running time of each racer on course (up to 5 at once). A dot in the page
+header shows whether the page still reaches the finish unit, and the `CSV` link downloads the recorded
+times as a simple `id,time` file. The access point uses WiFi channel 6: Apple devices keep switching to
+that channel for AirDrop, and on another channel they lose a large part of the packets. That raw export is exactly the kind of timing-device output
 [Alpdesk Time Control](https://github.com/xprojects-de/alpdesk-time-control) — our sister project
 for running the rest of a club competition (start lists, scoring, PDFs, live results) — can take
 in through its CSV import with column mapping.

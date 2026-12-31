@@ -36,16 +36,24 @@ const char index_html[] PROGMEM = R"rawliteral(
         #running .row:first-child .name { color: #1d4ed8; font-weight: 600; }
         /* About 8 rows, then the list scrolls inside the card so the page stays short with 100 times. */
         #results { max-height: 23rem; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-        #results .row:first-child .time { color: #15803d; }
+        #results .row:first-child .time { color: #15803d; font-size: 1.6rem; }
         .empty { padding: 18px 14px; color: #64748b; text-align: center; }
         .foot { padding: 12px 14px; border-top: 1px solid #e8edf2; }
 
-        .btn { display: block; width: 100%; padding: 12px 14px; border: 1px solid #cbd5e1; border-radius: 9px; background: #fff; color: #0f172a; font: inherit; font-weight: 600; cursor: pointer; }
-        .btn + .btn { margin-top: 10px; }
+        /* Buttons are tall: the page is used outdoors with cold fingers or gloves. */
+        .btn { display: block; width: 100%; min-height: 60px; padding: 12px 14px; border: 1px solid #cbd5e1; border-radius: 9px; background: #fff; color: #0f172a; font: inherit; font-size: 1.05rem; font-weight: 600; cursor: pointer; }
+        .btn + .btn { margin-top: 14px; }
         .btn:active { background: #f1f5f9; }
         .btn:disabled { opacity: .5; cursor: not-allowed; }
         .btn-danger { border-color: #fca5a5; color: #b91c1c; }
         .btn-danger:active { background: #fef2f2; }
+
+        .overlay { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; background: rgba(15, 23, 42, .55); }
+        [hidden] { display: none !important; }
+        .sheet { width: 100%; max-width: 560px; padding: 22px 16px 26px; background: #fff; border-radius: 16px 16px 0 0; }
+        .sheet p { margin: 0 0 20px; font-size: 1.1rem; line-height: 1.4; white-space: pre-line; }
+        .sheet .btn { min-height: 72px; font-size: 1.2rem; }
+        .sheet .btn-danger { background: #dc2626; border-color: #dc2626; color: #fff; }
     </style>
 </head>
 <body>
@@ -82,12 +90,43 @@ const char index_html[] PROGMEM = R"rawliteral(
         </section>
     </div>
 
+    <div class="overlay" id="dialog" hidden>
+        <div class="sheet">
+            <p id="dialogText"></p>
+            <button class="btn btn-danger" id="dialogOk"></button>
+            <button class="btn" id="dialogCancel" onclick="closeDialog()">Abbrechen</button>
+        </div>
+    </div>
+
     <script>
         let isUpdating = false;
         let isContinuous = false;  // Spiegelt den aktuellen Modus des Geräts
         let isLiveUpdating = false;
         let shownCsv = null;  // CSV text the results list was built from
         let lastCount = -1;  // number of stored times of the last /live answer, -1 = none yet
+
+        // Own dialog instead of confirm() and alert(): the browser's buttons are too small for cold fingers.
+        function ask(text, okLabel, onOk) {
+          const ok = document.getElementById('dialogOk');
+          ok.textContent = okLabel;
+          ok.hidden = false;
+          ok.onclick = () => { closeDialog(); onOk(); };
+          document.getElementById('dialogCancel').textContent = 'Abbrechen';
+          document.getElementById('dialogText').textContent = text;
+          document.getElementById('dialog').hidden = false;
+        }
+
+        // A message with a single button
+        function notify(text) {
+          document.getElementById('dialogOk').hidden = true;
+          document.getElementById('dialogCancel').textContent = 'OK';
+          document.getElementById('dialogText').textContent = text;
+          document.getElementById('dialog').hidden = false;
+        }
+
+        function closeDialog() {
+          document.getElementById('dialog').hidden = true;
+        }
 
         function applyModeButton(continuous) {
           isContinuous = continuous;
@@ -110,7 +149,10 @@ const char index_html[] PROGMEM = R"rawliteral(
 
         function toggleMode() {
           const target = isContinuous ? "Normal" : "Continuous";
-          if (!confirm("Modus auf " + target + " wechseln?\n\nDabei werden ALLE gespeicherten Zeiten und die Queue gelöscht!")) return;
+          ask("Modus auf " + target + " wechseln?\n\nDabei werden ALLE gespeicherten Zeiten und die Queue gelöscht!", "Modus wechseln", switchMode);
+        }
+
+        function switchMode() {
           const btn = document.getElementById('modeBtn');
           btn.disabled = true;
           const endpoint = isContinuous ? '/disableContinuousMode' : '/enableContinuousMode';
@@ -119,12 +161,12 @@ const char index_html[] PROGMEM = R"rawliteral(
               if (response.ok) {
                 applyModeButton(!isContinuous);
               } else {
-                alert("Fehler beim Moduswechsel!");
+                notify("Fehler beim Moduswechsel!");
               }
             })
             .catch(err => {
               console.error("Netzwerkfehler:", err);
-              alert("Verbindung zum Zeitmessgerät verloren!");
+              notify("Verbindung zum Zeitmessgerät verloren!");
             })
             .finally(() => { btn.disabled = false; });
         }
@@ -261,7 +303,11 @@ const char index_html[] PROGMEM = R"rawliteral(
         updateLive();
         fetchStatus();
 
-        function discardStarter() {          if (!confirm("Älteste Startzeit verwerfen?\n(z.B. wegen Sturz oder Fehlstart)\n\nDiese Aktion kann nicht rückgängig gemacht werden!")) return;
+        function discardStarter() {
+          ask("Ältesten Läufer entfernen?\n(z.B. wegen Sturz oder Fehlstart)\n\nDas kann nicht rückgängig gemacht werden!", "Läufer entfernen", discardOldest);
+        }
+
+        function discardOldest() {
           const btn = document.getElementById('discardBtn');
           btn.disabled = true;
           fetch('/discard')
@@ -269,12 +315,12 @@ const char index_html[] PROGMEM = R"rawliteral(
               if (response.ok) {
                 updateLive();
               } else {
-                response.text().then(msg => alert("Fehler: " + msg));
+                response.text().then(msg => notify("Fehler: " + msg));
               }
             })
             .catch(err => {
               console.error("Netzwerkfehler:", err);
-              alert("Verbindung zum Zeitmessgerät verloren!");
+              notify("Verbindung zum Zeitmessgerät verloren!");
             })
             .finally(() => {
               btn.disabled = false;
@@ -282,7 +328,10 @@ const char index_html[] PROGMEM = R"rawliteral(
         }
 
         function resetAll() {
-          if (!confirm("Wirklich ALLE gespeicherten Zeiten und die Queue löschen?\n\nDiese Aktion kann nicht rückgängig gemacht werden!")) return;
+          ask("Wirklich ALLE gespeicherten Zeiten und die Queue löschen?\n\nDas kann nicht rückgängig gemacht werden!", "Alles löschen", deleteAll);
+        }
+
+        function deleteAll() {
           const btn = document.getElementById('resetBtn');
           btn.disabled = true;
           fetch('/reset')
@@ -291,12 +340,12 @@ const char index_html[] PROGMEM = R"rawliteral(
                 updateTable();
                 updateLive();
               } else {
-                alert("Fehler beim Reset!");
+                notify("Fehler beim Reset!");
               }
             })
             .catch(err => {
               console.error("Netzwerkfehler:", err);
-              alert("Verbindung zum Zeitmessgerät verloren!");
+              notify("Verbindung zum Zeitmessgerät verloren!");
             })
             .finally(() => {
               btn.disabled = false;
