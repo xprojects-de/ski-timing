@@ -6,6 +6,10 @@
 const char *ssid = "time-control";
 const char *password = "time-control";
 
+// Apple devices switch to channel 6 again and again for AirDrop (AWDL). On the default channel 1 a Mac lost
+// 30-50 % of its pings to this access point; on channel 6 it does not have to leave the channel.
+#define AP_CHANNEL 6
+
 IPAddress local_IP(192, 168, 4, 1);
 IPAddress gateway(192, 168, 4, 1);
 IPAddress subnet(255, 255, 255, 0);
@@ -21,7 +25,7 @@ void AccessPoint::init() {
     Serial.println("error at AP configuration!");
   }
 
-  if (WiFi.softAP(ssid, password)) {
+  if (WiFi.softAP(ssid, password, AP_CHANNEL)) {
 
     Serial.println("Access Point started!");
     Serial.print("IP-Adresse: ");
