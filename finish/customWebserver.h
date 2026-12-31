@@ -5,6 +5,7 @@
 #include <ESPAsyncWebServer.h>
 #include "customFilesystem.h"
 #include "stopwatch.h"
+#include "timesync.h"
 
 class CustomWebserver {
 
@@ -12,12 +13,13 @@ private:
   AsyncWebServer *server;
   CFs *fs_instance;
   StopWatch *sw_instance;
+  Timesync *sync_instance;
 
 public:
   CustomWebserver();
   ~CustomWebserver();
 
-  void init(CFs *fs_inst, StopWatch *sw_inst);
+  void init(CFs *fs_inst, StopWatch *sw_inst, Timesync *sync_inst);
 
   void index_handler(AsyncWebServerRequest *request);
   void data_handler(AsyncWebServerRequest *request);

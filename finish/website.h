@@ -19,12 +19,19 @@ const char index_html[] PROGMEM = R"rawliteral(
         .dot { width: 9px; height: 9px; border-radius: 50%; background: #64748b; }
         .dot.on { background: #22c55e; }
         .dot.off { background: #ef4444; }
+        .state { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+        #sync.done { color: #4ade80; }
+        #sync.busy { color: #fbbf24; }
 
         .card { margin: 14px 0; background: #fff; border: 1px solid #dbe2ea; border-radius: 12px; overflow: hidden; }
         .card > .bar { padding: 12px 14px; border-bottom: 1px solid #e8edf2; }
         h2 { margin: 0; font-size: .78rem; text-transform: uppercase; letter-spacing: .07em; color: #475569; }
         .badge { min-width: 26px; padding: 2px 9px; border-radius: 99px; background: #e8edf2; color: #334155; font-size: .8rem; font-weight: 600; text-align: center; }
         .csv { margin-left: 10px; color: #1d4ed8; font-size: .85rem; font-weight: 600; text-decoration: none; }
+        .best { padding: 10px 14px; background: #f0fdf4; border-bottom: 1px solid #e8edf2; color: #15803d; font-weight: 600; }
+        .best .time { font-size: 1.3rem; }
+        .gap { margin-left: auto; margin-right: 14px; font-size: .9rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+        .good { color: #15803d; }
 
         .row { display: flex; align-items: baseline; justify-content: space-between; padding: 11px 14px; border-bottom: 1px solid #eef2f6; }
         .row:last-child { border-bottom: none; }
@@ -60,7 +67,10 @@ const char index_html[] PROGMEM = R"rawliteral(
     <header>
         <div class="wrap bar">
             <h1>Ski Timing<span>Ziel &middot; Modus <b id="mode">&ndash;</b></span></h1>
-            <div class="link"><span class="dot" id="linkDot"></span><span id="linkText">Verbinde &hellip;</span></div>
+            <div class="state">
+                <div class="link"><span class="dot" id="linkDot"></span><span id="linkText">Verbinde &hellip;</span></div>
+                <div class="link" id="sync">Sync &ndash;</div>
+            </div>
         </div>
     </header>
 
@@ -76,8 +86,9 @@ const char index_html[] PROGMEM = R"rawliteral(
         <section class="card">
             <div class="bar">
                 <h2>Ergebnisse</h2>
-                <div><span class="badge" id="resultCount">0</span><a class="csv" href="/data" download="times.csv">CSV</a></div>
+                <div><span class="badge" id="resultCount">0</span><a class="csv" href="/data" download="times.csv">CSV</a><a class="csv" href="#" onclick="downloadExcel(); return false;">Excel</a></div>
             </div>
+            <div class="row best" id="best" hidden></div>
             <div id="results"></div>
         </section>
 
@@ -103,6 +114,7 @@ const char index_html[] PROGMEM = R"rawliteral(
         let isContinuous = false;  // Spiegelt den aktuellen Modus des Geräts
         let isLiveUpdating = false;
         let shownCsv = null;  // CSV text the results list was built from
+        let shownRows = [];   // its runs as { nr, ms }, oldest first
         let dialogOpenedAt = 0;
         let lastCount = -1;  // number of stored times of the last /live answer, -1 = none yet
 
@@ -136,7 +148,9 @@ const char index_html[] PROGMEM = R"rawliteral(
         }
 
         function applyModeButton(continuous) {
+          const changed = continuous !== isContinuous;
           isContinuous = continuous;
+          if (changed) showResults();  // the best time is shown in normal mode only
           document.getElementById('mode').textContent = continuous ? 'Continuous' : 'Normal';
           document.getElementById('modeBtn').textContent = continuous ? 'Auf Modus Normal wechseln' : 'Auf Modus Continuous wechseln';
         }
@@ -145,6 +159,22 @@ const char index_html[] PROGMEM = R"rawliteral(
         function showLink(connected) {
           document.getElementById('linkDot').className = connected ? 'dot on' : 'dot off';
           document.getElementById('linkText').textContent = connected ? 'Verbunden' : 'Keine Verbindung';
+        }
+
+        // Clock sync with the start unit, as "<done>/<needed>" round-trips: starts are only accepted once it is complete.
+        function showSync(rounds) {
+          const sync = document.getElementById('sync');
+          const [done, needed] = (rounds || '').split('/').map(Number);
+          if (!needed) {
+            sync.className = 'link';
+            sync.textContent = 'Sync \u2013';
+          } else if (done >= needed) {
+            sync.className = 'link done';
+            sync.textContent = '\u2713 Sync';
+          } else {
+            sync.className = 'link busy';
+            sync.textContent = 'Sync ' + done + '/' + needed;
+          }
         }
 
         function fetchStatus() {
@@ -215,6 +245,7 @@ const char index_html[] PROGMEM = R"rawliteral(
 
               showRunning(times);
               showLink(true);
+              showSync(lines[2]);
 
               // Only a shortcut so a new time shows at once: the results are reloaded by their own timer anyway
               if (!isNaN(count) && count !== lastCount) {
@@ -225,11 +256,71 @@ const char index_html[] PROGMEM = R"rawliteral(
             .catch(err => {
               console.error("Live-Fehler:", err);
               showLink(false);
+              showSync('');
             })
             .finally(() => {
               clearTimeout(timeoutId);
               isLiveUpdating = false;
             });
+        }
+
+        // Timeout für fetch() - bricht Request nach 5 Sekunden ab
+        function loadCsv() {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 5000);
+          return fetch('/data', { signal: controller.signal })
+            .then(response => response.text())
+            .finally(() => clearTimeout(timeoutId));
+        }
+
+        // CSV format: id,time in ms. A line with only a time is the old format; anything else (an error text) is dropped.
+        function parseRows(csv) {
+          return csv.split('\n').map(line => line.trim()).filter(line => line.length > 0)
+            .map((line, i) => {
+              const parts = line.split(',');
+              return parts.length >= 2 ? { nr: parseInt(parts[0]), ms: parseInt(parts[1]) } : { nr: i + 1, ms: parseInt(line) };
+            })
+            .filter(row => !isNaN(row.ms));
+        }
+
+        // Fastest run of the day. None in continuous mode: its times count up from one start and are not comparable.
+        // A time of 0 or less is a mistrigger and never the best.
+        function bestRow(rows) {
+          if (isContinuous) return null;
+          let best = null;
+          rows.forEach(row => { if (row.ms > 0 && (best === null || row.ms < best.ms)) best = row; });
+          return best;
+        }
+
+        function seconds(ms) { return (ms / 1000).toFixed(2); }
+
+        // Gap to the best time
+        function gapHTML(row, best) {
+          if (!best || row.ms <= 0) return "";
+          if (row === best) return "<span class='gap good'>Bestzeit</span>";
+          return "<span class='gap'>+" + seconds(row.ms - best.ms) + "</span>";
+        }
+
+        function showResults() {
+          const best = bestRow(shownRows);
+          const bestBox = document.getElementById('best');
+          bestBox.hidden = !best;
+          if (best) {
+            bestBox.innerHTML = "<span>Tagesbestzeit &middot; Nr. " + best.nr + "</span><span class='time'>" + seconds(best.ms) + "<small>s</small></span>";
+          }
+
+          let tableHTML = "";
+          for (let i = shownRows.length - 1; i >= 0; i--) {
+            const row = shownRows[i];
+            tableHTML += "<div class='row'><span class='name'>Nr. " + row.nr + "</span>" + gapHTML(row, best) +
+                         "<span class='time'>" + seconds(row.ms) + "<small>s</small></span></div>";
+          }
+          if (shownRows.length === 0) {
+            tableHTML = "<div class='empty'>Noch keine Zeiten</div>";
+          }
+
+          document.getElementById('results').innerHTML = tableHTML;
+          document.getElementById('resultCount').textContent = shownRows.length;
         }
 
         function updateTable() {
@@ -241,56 +332,14 @@ const char index_html[] PROGMEM = R"rawliteral(
 
           isUpdating = true;
 
-          // Timeout für fetch() - bricht Request nach 5 Sekunden ab
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-          fetch('/data', { signal: controller.signal })
-            .then(response => {
-              clearTimeout(timeoutId);
-              return response.text();
-            })
+          loadCsv()
             .then(csv => {
               // Rebuilding jumps back to the newest time, so leave the list alone while nothing changed
               if (csv === shownCsv) return;
               shownCsv = csv;
-
-              let lines = csv.trim().split('\n').filter(line => line.length > 0);
-              
-              let tableHTML = "";
-              
-              for (let i = lines.length - 1; i >= 0; i--) {
-                let line = lines[i].trim();
-                if (line === "") continue;
-
-                // Parse CSV format: id,time
-                let parts = line.split(',');
-                if (parts.length >= 2) {
-                  let runNumber = parts[0];
-                  let floatTime = parseFloat(parts[1]);
-                  floatTime = floatTime / 1000.0;
-                  let formattedTime = isNaN(floatTime) ? parts[1] : floatTime.toFixed(2);
-
-                  tableHTML += "<div class='row'><span class='name'>Nr. " + runNumber + "</span><span class='time'>" + formattedTime + "<small>s</small></span></div>";
-                } else {
-                  // Fallback für altes Format (nur Zeit)
-                  let floatTime = parseFloat(line);
-                  floatTime = floatTime / 1000.0;
-                  let formattedTime = isNaN(floatTime) ? line : floatTime.toFixed(2);
-                  let runNumber = i + 1;
-
-                  tableHTML += "<div class='row'><span class='name'>Nr. " + runNumber + "</span><span class='time'>" + formattedTime + "<small>s</small></span></div>";
-                }
-              }
-              
-              if (lines.length === 0) {
-                tableHTML = "<div class='empty'>Noch keine Zeiten</div>";
-              }
-
-              const results = document.getElementById('results');
-              results.innerHTML = tableHTML;
-              results.scrollTop = 0;  // a new time must be seen at once, wherever the list was scrolled to
-              document.getElementById('resultCount').textContent = lines.length;
+              shownRows = parseRows(csv);
+              showResults();
+              document.getElementById('results').scrollTop = 0;  // a new time must be seen at once, wherever the list was scrolled to
             })
             .catch(err => {
               if (err.name === 'AbortError') {
@@ -300,8 +349,42 @@ const char index_html[] PROGMEM = R"rawliteral(
               }
             })
             .finally(() => {
-              clearTimeout(timeoutId);
               isUpdating = false;
+            });
+        }
+
+        // For German Excel: semicolon as separator, decimal comma, UTF-8 with BOM. Built in the browser from a fresh
+        // /data, which itself stays the raw id,time file for Alpdesk Time Control.
+        function downloadExcel() {
+          loadCsv()
+            .then(csv => {
+              const rows = parseRows(csv);
+              if (rows.length === 0) {
+                notify("Noch keine Zeiten gespeichert.");
+                return;
+              }
+
+              const best = bestRow(rows);
+              const comma = ms => seconds(ms).replace('.', ',');
+              let text = "Nr.;Zeit (s);Rückstand Bestzeit (s)\r\n";
+              rows.forEach(row => {
+                text += row.nr + ";" + comma(row.ms) + ";" + (best && row.ms > 0 ? comma(row.ms - best.ms) : "") + "\r\n";
+              });
+
+              const now = new Date();
+              const two = n => String(n).padStart(2, '0');
+              const link = document.createElement('a');
+              link.href = URL.createObjectURL(new Blob(["\uFEFF" + text], { type: "text/csv;charset=utf-8" }));
+              link.download = "Zeiten_" + now.getFullYear() + "-" + two(now.getMonth() + 1) + "-" + two(now.getDate()) +
+                              "_" + two(now.getHours()) + "-" + two(now.getMinutes()) + ".csv";
+              document.body.appendChild(link);
+              link.click();
+              link.remove();
+              setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+            })
+            .catch(err => {
+              console.error("Download-Fehler:", err);
+              notify("Zeiten konnten nicht geladen werden.\nVerbindung zum Zeitmessgerät prüfen!");
             });
         }
 

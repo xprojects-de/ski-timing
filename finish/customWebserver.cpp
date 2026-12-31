@@ -7,6 +7,7 @@
 CustomWebserver::CustomWebserver() {
   server = nullptr;
   fs_instance = nullptr;
+  sync_instance = nullptr;
 }
 
 CustomWebserver::~CustomWebserver() {
@@ -68,9 +69,10 @@ void CustomWebserver::status_handler(AsyncWebServerRequest *request) {
 
 // Line 1: number of stored times, so the page reloads /data only when it changed.
 // Line 2: time on course so far of every racer in ms, oldest first, comma-separated (empty if nobody is on course).
+// Line 3: completed sync round-trips as <done>/<needed>; equal means the clocks are synced.
 void CustomWebserver::live_handler(AsyncWebServerRequest *request) {
-  if (fs_instance == nullptr || sw_instance == nullptr) {
-    request->send(500, "text/plain", "No FS or SW instance");
+  if (fs_instance == nullptr || sw_instance == nullptr || sync_instance == nullptr) {
+    request->send(500, "text/plain", "No FS, SW or sync instance");
     return;
   }
 
@@ -81,6 +83,9 @@ void CustomWebserver::live_handler(AsyncWebServerRequest *request) {
   int length = snprintf(body, sizeof(body), "%d\n", fs_instance->getCount());
   for (int i = 0; i < racers && length < (int)sizeof(body); i++) {
     length += snprintf(body + length, sizeof(body) - length, i == 0 ? "%lld" : ",%lld", runningMs[i]);
+  }
+  if (length < (int)sizeof(body)) {
+    snprintf(body + length, sizeof(body) - length, "\n%d/%d", sync_instance->getSamplesCollected(), TIMESYNC_SAMPLES);
   }
 
   AsyncWebServerResponse *response = request->beginResponse(200, "text/plain", body);
@@ -143,10 +148,11 @@ void CustomWebserver::ping_handler(AsyncWebServerRequest *request) {
   request->send(200, "text/plain", "OK");
 }
 
-void CustomWebserver::init(CFs *fs_inst, StopWatch *sw_inst) {
+void CustomWebserver::init(CFs *fs_inst, StopWatch *sw_inst, Timesync *sync_inst) {
 
   fs_instance = fs_inst;
   sw_instance = sw_inst;
+  sync_instance = sync_inst;
 
   server = new AsyncWebServer(80);
 

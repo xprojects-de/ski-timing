@@ -135,3 +135,7 @@ void Timesync::onSyncFinMsg(uint64_t t1, int64_t halfRtt, StopWatch* sw) {
 bool Timesync::isInit() const {
   return _isTimeSynced;
 }
+
+int Timesync::getSamplesCollected() const {
+  return _samplesCollected;
+}

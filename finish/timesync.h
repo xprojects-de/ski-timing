@@ -46,6 +46,9 @@ public:
   void onSyncFinMsg(uint64_t t1, int64_t halfRtt, StopWatch* sw);
 
   bool isInit() const;
+
+  // Completed round-trips of the running sync, 0..TIMESYNC_SAMPLES - shown on the web page.
+  int getSamplesCollected() const;
 };
 
 

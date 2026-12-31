@@ -255,7 +255,7 @@ void setup() {
 
   accessPoint.init();
   fs_instance.init();
-  webserver.init(&fs_instance, &stopWatch);
+  webserver.init(&fs_instance, &stopWatch, &timeSync);
 
   battery.init();
   battery.startTask();
