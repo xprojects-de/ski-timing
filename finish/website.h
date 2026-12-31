@@ -48,7 +48,7 @@ const char index_html[] PROGMEM = R"rawliteral(
         .btn-danger { border-color: #fca5a5; color: #b91c1c; }
         .btn-danger:active { background: #fef2f2; }
 
-        .overlay { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; background: rgba(15, 23, 42, .55); }
+        .overlay { position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: flex-end; justify-content: center; background: rgba(15, 23, 42, .55); }
         [hidden] { display: none !important; }
         .sheet { width: 100%; max-width: 560px; padding: 22px 16px 26px; background: #fff; border-radius: 16px 16px 0 0; }
         .sheet p { margin: 0 0 20px; font-size: 1.1rem; line-height: 1.4; white-space: pre-line; }
@@ -103,6 +103,7 @@ const char index_html[] PROGMEM = R"rawliteral(
         let isContinuous = false;  // Spiegelt den aktuellen Modus des Geräts
         let isLiveUpdating = false;
         let shownCsv = null;  // CSV text the results list was built from
+        let dialogOpenedAt = 0;
         let lastCount = -1;  // number of stored times of the last /live answer, -1 = none yet
 
         // Own dialog instead of confirm() and alert(): the browser's buttons are too small for cold fingers.
@@ -110,7 +111,8 @@ const char index_html[] PROGMEM = R"rawliteral(
           const ok = document.getElementById('dialogOk');
           ok.textContent = okLabel;
           ok.hidden = false;
-          ok.onclick = () => { closeDialog(); onOk(); };
+          ok.onclick = () => { if (closeDialog()) onOk(); };
+          dialogOpenedAt = Date.now();
           document.getElementById('dialogCancel').textContent = 'Abbrechen';
           document.getElementById('dialogText').textContent = text;
           document.getElementById('dialog').hidden = false;
@@ -122,10 +124,15 @@ const char index_html[] PROGMEM = R"rawliteral(
           document.getElementById('dialogCancel').textContent = 'OK';
           document.getElementById('dialogText').textContent = text;
           document.getElementById('dialog').hidden = false;
+          dialogOpenedAt = Date.now();
         }
 
+        // The dialog opens under the finger: the second tap of a double tap must not answer it unread.
+        // Returns whether it closed.
         function closeDialog() {
+          if (Date.now() - dialogOpenedAt < 500) return false;
           document.getElementById('dialog').hidden = true;
+          return true;
         }
 
         function applyModeButton(continuous) {
@@ -148,18 +155,20 @@ const char index_html[] PROGMEM = R"rawliteral(
         }
 
         function toggleMode() {
-          const target = isContinuous ? "Normal" : "Continuous";
-          ask("Modus auf " + target + " wechseln?\n\nDabei werden ALLE gespeicherten Zeiten und die Queue gelöscht!", "Modus wechseln", switchMode);
+          const toContinuous = !isContinuous;
+          const target = toContinuous ? "Continuous" : "Normal";
+          ask("Modus auf " + target + " wechseln?\n\nDabei werden ALLE gespeicherten Zeiten und die Queue gelöscht!", "Modus wechseln", () => switchMode(toContinuous));
         }
 
-        function switchMode() {
+        // The mode named in the dialog, not the one known now: the status poll keeps running while the dialog is open.
+        function switchMode(toContinuous) {
           const btn = document.getElementById('modeBtn');
           btn.disabled = true;
-          const endpoint = isContinuous ? '/disableContinuousMode' : '/enableContinuousMode';
+          const endpoint = toContinuous ? '/enableContinuousMode' : '/disableContinuousMode';
           fetch(endpoint)
             .then(response => {
               if (response.ok) {
-                applyModeButton(!isContinuous);
+                applyModeButton(toContinuous);
               } else {
                 notify("Fehler beim Moduswechsel!");
               }
