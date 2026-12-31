@@ -19,12 +19,14 @@ costs the maintainer an evening, a missed timing bug costs a club its results.
   [README.md](../README.md) (hardware, board settings, setup) and [SECURITY.md](../SECURITY.md) (what the system
   promises and deliberately does not do: open LoRa link, access point without login, never on the internet). A
   deviation from them is a finding; a rule the code has outgrown is a suggestion to update the file that states it.
-- **Agents** are spawned in a single assistant turn with `subagent_type: general-purpose` and
-  `run_in_background: false`. Each gets a self-contained prompt (it has no conversation context) that contains the
+- **Agents** are spawned in a single assistant turn with `subagent_type: general-purpose`, `model: opus` and
+  `run_in_background: false` - the verifier of section 6 too. Opus is set on purpose: the user asked for it, the
+  agents read whole files and must reason about ISR, task and timing interplay. Each gets a self-contained prompt (it has no conversation context) that contains the
   skill's "What this does", its own part with paths and special care, the skill's key questions and failure cases, and
   sections 2 to 5 of this file verbatim.
 - **Ground truth**: there is no test suite and no simulator (CONTRIBUTING.md). If `arduino-cli` is installed
-  (`which arduino-cli`) and the `Heltec-esp32` core is present (`arduino-cli core list`), compile both sketches in the
+  (`which arduino-cli`; the Arduino IDE 2 also bundles one in its application folder, used with the IDE's own
+  `arduino-cli.yaml` via `--config-file`) and the `Heltec-esp32` core is present (`arduino-cli core list`), compile both sketches in the
   background in the same turn as the agents - `arduino-cli compile --fqbn <the Heltec WiFi LoRa 32 V4 FQBN from
   arduino-cli board listall> start` and the same for `finish` - into a build folder under the scratchpad, never
   `build/` in the repository. A sketch that does not compile is a finding (Hoch). Without `arduino-cli` say so in the
@@ -74,8 +76,8 @@ configuration options, a protocol redesign or a "proper" RTOS architecture for a
 
 - **Damage today, not in theory.** A finding needs a concrete scenario with today's code and use (or a use certain to
   come): a race with up to 5 racers on course, sessions of several hours on battery, two units a few hundred metres
-  apart, helpers pressing buttons. "Could overflow after 584,000 years of µs" is not a finding; "the 3-deep start queue
-  silently drops the fourth racer's start" is (if the code does that).
+  apart, helpers pressing buttons. "Could overflow after 584,000 years of µs" is not a finding; "the 5-deep start queue
+  silently drops the sixth racer's start" is (if the code does that).
 - **This limits what gets recommended, never what gets looked at.** ISR safety, FreeRTOS concurrency (shared state
   between `loop()`, `LoraTask` and the battery task), timing precision, integer overflow and signedness in time
   arithmetic, heap fragmentation over long uptimes, flash wear, deep-sleep and wake-up paths, and the web server's

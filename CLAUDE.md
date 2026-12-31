@@ -116,7 +116,8 @@ so the newest time is visible. Confirmations and error messages use the page's o
 ## Reviews
 
 `/ski-timing-code-review` ([.claude/skills/ski-timing-code-review/SKILL.md](.claude/skills/ski-timing-code-review/SKILL.md))
-is a read-only, multi-agent review of the whole current firmware - both sketches, never a diff. It follows
+is a read-only, multi-agent review of the whole current firmware - both sketches, never a diff. Its agents run on
+Opus. It follows
 [.claude/review-base.md](.claude/review-base.md) (no hallucination, no over-optimisation, at most 10 verified
 findings, fix packages with a board test each, report in German) and skips what
 [docs/review/decisions.md](docs/review/decisions.md) lists as accepted. A finding the user accepts as intended is

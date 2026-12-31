@@ -33,8 +33,8 @@ LoRa link or the AP without login - both are documented decisions in [SECURITY.m
   der Firmware soll das Review prüfen?", options:
   - "1: Start-Einheit" - `start.ino`: ISR, Tasten-Zustandsautomat, Burst und Cooldown, Sync-Initiator (sync/syncfin), Display, Deep Sleep
   - "2: Ziel: Funk & Zeitsync" - `finish/lora.*` (Duplikat-Cache), `timesync.*` (15 Samples, Median, Reset-Erkennung), `finish.ino` Nachrichten-Dispatch
-  - "3: Ziel: Stoppuhr & Speicher" - `stopwatch.*` (Queue, Modi, Debounce, Zeitdomäne), `customFilesystem.*` (LittleFS CSV), Tasten-Zustandsautomat in `finish.ino`
-  - "4: Ziel: Web & gemeinsame Module" - `customWebserver.*`, `website.h`, `accesspoint.*`, `display.*`, `batteryCheck.*`, Deep Sleep, Drift zwischen den doppelten Modulen beider Sketche
+  - "3: Ziel: Stoppuhr & Speicher" - `stopwatch.*` (Start-Queue, Liste für die Live-Anzeige, Modi, Debounce, Zeitdomäne), `customFilesystem.*` (LittleFS CSV), Tasten-Zustandsautomat in `finish.ino`
+  - "4: Ziel: Web & gemeinsame Module" - `customWebserver.*` (auch `/live`), `website.h` (Abfragen, Dialog), `accesspoint.*`, `display.*`, `batteryCheck.*`, Deep Sleep, Drift zwischen den doppelten Modulen beider Sketche
   Nothing chosen (or "Other: alle") means all four.
 
 ## Scope
@@ -47,8 +47,8 @@ Serial log tags: `[LORA]`, `[SYNC]`, `[TIMESYNC]`, `[STOPWATCH]`, `[BTN]`, `[HEA
 |---|---|---|
 | 1 Start-Einheit | `start/start.ino`, `start/lora.{h,cpp}` | `handleButtonPress` ISR and the 64-bit `buttonPressMicros` read under `noInterrupts()`; `handleButtonStateMachine` (30 ms / 7.5 s thresholds, `BTN_DEBOUNCE_RELEASE`); `BURST_COOLDOWN_MS` suppressing both a second start and the periodic sync; `sendData(..., burst=true)` with `BURST_COUNT 3` and `TX_QUEUE_DEPTH 8`; `syncack` → `halfRtt = (t4 - t1) / 2` → `syncfin`; `lastSyncTime` initialised to fire at once; `powerDownAndSleep` (`detachInterrupt`, `VextOFF`, ext0 wake on GPIO 0) |
 | 2 Ziel: Funk & Zeitsync | `finish/lora.{h,cpp}`, `finish/timesync.{h,cpp}`, `finish/finish.ino` (the `tryGetPacket` dispatch for `syncreq:` / `syncfin:` / `time:`) | `_timestampCache` duplicate filter inside `OnRxDone` (ISR/driver context: `Serial.printf` there, `strtoull` there); `TX_QUEUE_DEPTH 4`; `Timesync::onSyncMsg` (reset detection `t1 < _lastT1`, pending overwritten by a second `sync` before its `syncfin`, `_samplesCollected >= TIMESYNC_SAMPLES` branch); `onSyncFinMsg` (`sscanf("%llu:%lld")`, offset sign, the median only once, `_isTimeSynced` never re-armed except by reset); `time:` ignored while `!isInit()` - what the display shows then |
-| 3 Ziel: Stoppuhr & Speicher | `finish/stopwatch.{h,cpp}`, `finish/customFilesystem.{h,cpp}`, `finish/finish.ino` (`handleButtonStateMachine`, `setup()` order) | `START_TIME_QUEUE_DEPTH 3` and what the fourth start does; `triggerStart` converting start-unit µs to finish-local µs with `_offset` on arrival - is the offset valid at that moment?; continuous mode storing the finish timestamp as reference; `_lastFinishTimestamp` debounce across a `reset()`; `draw()` using `esp_timer_get_time()` against the queued start; `formatTime`/`draw` static buffers returned as `String`; `CFs::append` `%d,%lld` with `_lastId` restored by `getLastId()` on boot; `clear()` via `FILE_WRITE`; `readInChunks` yielding inside an async handler; `fs_instance.clear()` on mode toggle (times gone on a 4 s press) |
-| 4 Ziel: Web & gemeinsame Module | `finish/customWebserver.{h,cpp}`, `finish/website.h`, `finish/accesspoint.{h,cpp}`, `start/display.*` vs `finish/display.*`, `start/batteryCheck.*` vs `finish/batteryCheck.*`, `start/lora.*` vs `finish/lora.*`, both `powerDownAndSleep` | Every route `GET` and side-effecting (`/reset`, `/discard`, `/enableContinuousMode` from a prefetching browser or a bookmark); handlers calling `fs_instance->clear()` and `sw_instance->reset()` from the AsyncTCP task while `loop()` runs the stopwatch - which shared state, which lock; `data_handler` streaming the whole CSV inside the response stream; `website.h` polling interval and the 5 s abort; the AP's fixed SSID/password/IP; `BatteryCheck` task reading the ADC while `Vext`/display use the bus; `diff start/x finish/x` for every duplicated module - a fix present in one copy only is a finding; GPIO 0 as button and boot-strap pin, ext0 wake with `INPUT_PULLUP` gone after `VextOFF` |
+| 3 Ziel: Stoppuhr & Speicher | `finish/stopwatch.{h,cpp}`, `finish/customFilesystem.{h,cpp}`, `finish/finish.ino` (`handleButtonStateMachine`, `setup()` order) | `STOPWATCH_MAX_ON_COURSE 5` and what the sixth start does; `addStart` feeding the start queue and the length-1 `_recentStartsQueue` (written by `loop()` only, read by the AsyncTCP task); `getRunningTimes` relying on "the racers on course are the newest n starts" - does every path that adds or removes a start keep that true (finish, fall, reset, mode toggle, continuous reference)?; `triggerStart` converting start-unit µs to finish-local µs with `_offset` on arrival - is the offset valid at that moment?; continuous mode storing the finish timestamp as reference; `_lastFinishTimestamp` debounce across a `reset()`; `draw()` using `esp_timer_get_time()` against the queued start; `formatTime`/`draw` static buffers returned as `String`; `CFs::append` `%d,%lld` with `_lastId` restored by `getLastId()` on boot; `clear()` via `FILE_WRITE`; `readInChunks` yielding inside an async handler; `fs_instance.clear()` on mode toggle (times gone on a 4 s press) |
+| 4 Ziel: Web & gemeinsame Module | `finish/customWebserver.{h,cpp}`, `finish/website.h`, `finish/accesspoint.{h,cpp}`, `start/display.*` vs `finish/display.*`, `start/batteryCheck.*` vs `finish/batteryCheck.*`, `start/lora.*` vs `finish/lora.*`, both `powerDownAndSleep` | Every route `GET` and side-effecting (`/reset`, `/discard`, `/enableContinuousMode` from a prefetching browser or a bookmark); handlers calling `fs_instance->clear()` and `sw_instance->reset()` from the AsyncTCP task while `loop()` runs the stopwatch - which shared state, which lock; `data_handler` streaming the whole CSV inside the response stream; `live_handler` building its body with `snprintf` on the stack and calling into the stopwatch from the AsyncTCP task; `website.h`: `/live` every second (10 s abort, in-flight guard, connection dot), `/data` and `/status` every 3 s on their own timer, the results list rebuilt only when the CSV text changed, the own dialog `ask()` / `notify()` / `closeDialog()` with its 500 ms tap lock instead of `confirm()` / `alert()`, the mode captured when the dialog opens; the request load per open phone on AsyncTCP and lwIP (every response closes its connection); the AP's fixed SSID/password/IP, `AP_CHANNEL 6` and the `softAP` arguments left at their defaults; `BatteryCheck` task reading the ADC while `Vext`/display use the bus; `diff start/x finish/x` for every duplicated module - a fix present in one copy only is a finding; GPIO 0 as button and boot-strap pin, ext0 wake with `INPUT_PULLUP` gone after `VextOFF` |
 
 ## Key questions (every agent keeps them in mind; the report answers each one explicitly)
 
@@ -57,7 +57,7 @@ Serial log tags: `[LORA]`, `[SYNC]`, `[TIMESYNC]`, `[STOPWATCH]`, `[BTN]`, `[HEA
    signed before the division to ms; nothing is truncated into `int` before `snprintf("%d")`; the median of an odd
    sample count is the middle element; a result is never written when the offset is not yet valid.
 2. **Does the right start meet the right finish?** FIFO of five in normal mode, oldest consumed per finish; a fall
-   (1 s press or `/discard`) removes exactly the oldest; the fourth start is refused *visibly*; continuous mode keeps
+   (1 s press or `/discard`) removes exactly the oldest; the sixth start is refused *visibly*; continuous mode keeps
    one reference and never pops it; a mode toggle or reset empties the queue and the stopwatch state together.
 3. **Does sync complete, and recover?** 15 completed round-trips with a `syncfin` matching its pending `sync`; a
    `sync` that arrives while a pending entry waits (packet lost, 5 s interval vs. the LoRa air time at SF10) is handled
@@ -72,8 +72,10 @@ Serial log tags: `[LORA]`, `[SYNC]`, `[TIMESYNC]`, `[STOPWATCH]`, `[BTN]`, `[HEA
    and `loop()`: `volatile` where needed, 64-bit reads in a critical section, FreeRTOS queues as the only hand-over
    between tasks, no `Serial`/heap work in an ISR path that the Heltec driver may call from an interrupt; `_radioBusy`
    / `_rxActive` transitions complete (every `Radio.Send` ends in `OnTxDone` or `OnTxTimeout`).
-6. **Does it survive a race day?** Hours of uptime: no `String` or heap growth per loop iteration or per packet (the
-   `[HEAP]` log is the hint, not the proof); `millis()` wrap handled by subtraction; `esp_timer_get_time()` monotonic
+6. **Does it survive a race day?** Hours of uptime: no `String` or heap growth per loop iteration, per packet or per
+   web request (the `[HEAP]` log is the hint, not the proof); task stack sizes against what each task really does;
+   anything that can block a task long enough for a watchdog; what a reboot in the middle of a race keeps (CSV) and
+   loses (racers on course, sync) and how fast the unit is usable again; `millis()` wrap handled by subtraction; `esp_timer_get_time()` monotonic
    across light sleep?; LittleFS append per finish and `clear()` wear; the display redraw every 250 ms; the battery
    percentage formula and when the display can still warn.
 7. **Does the button mean what the helper thinks?** Hold thresholds 30 ms / 1 s / 4 s / 7.5 s, interpreted on
@@ -81,8 +83,9 @@ Serial log tags: `[LORA]`, `[SYNC]`, `[TIMESYNC]`, `[STOPWATCH]`, `[BTN]`, `[HEA
    Is there display feedback for fall, mode toggle, shutdown-armed, queue full, not synced?
 8. **Does the web page tell the truth and change nothing by accident?** `/data` complete and in order while a finish
    is being appended; `/status` matching the display; side effects only from an explicit tap (no `GET` prefetch, no
-   double tap doing it twice); the German UI texts matching what the unit does; the page surviving a lost AP
-   connection.
+   double tap doing it twice or answering a dialog unread); the running times of `/live` matching the start queue and
+   the display; the connection dot telling the truth; the German UI texts matching what the unit does; the page
+   recovering by itself after a lost AP connection, a phone that slept, a request that hangs.
 9. **Do both sketches agree?** Same `RF_FREQUENCY`, SF, bandwidth, coding rate, `LORA_PREFIX`, `BUFFER_SIZE`; the
    same ISR and state machine pattern; a bug fixed in one `lora.cpp`, `display.cpp` or `batteryCheck.cpp` and not the
    other; the board settings the README prescribes matching what the code assumes (`Vext`, pins 0/35, LittleFS
@@ -100,7 +103,10 @@ fires twice within 1 s (second racer close behind, or a ski) · a racer crosses 
 start · the finish button held 1.2 s by accident · 4 s by accident (times cleared) · 7.5 s with the display off ·
 wake from deep sleep by the gate (is the wake press also a start?) · continuous mode: first trigger before sync is
 done · continuous mode: `/disableContinuousMode` while the reference is set · the helper's phone reloading `/` every
-few seconds for an hour · two phones · `/data` during an append · `/reset` tapped during a race · the LittleFS mount
+few seconds for an hour · two phones · four and more phones with the live page open for hours · a start arriving
+while `/live` is being answered · a phone leaving WiFi range in the middle of `/data` or `/discard` and coming back ·
+a double tap on a page button that opens a dialog · the mode switched at the unit while a phone shows the mode
+dialog · `/data` during an append · `/reset` tapped during a race · the LittleFS mount
 failing (every `append` returns false - what does the display show?) · flash full · 6 hours of uptime
 (`esp_timer_get_time()` ≈ 2.2 × 10¹⁰ µs, `millis()` fine, `int` seconds in `draw()`) · battery at 3.3 V · `Vext` off
 during shutdown with the button still wired through it · the display I²C bus shared with anything else · a LoRa
@@ -109,8 +115,9 @@ payload that is not a number (`strtoull` → 0, stored as a start).
 
 ## Step 1 - Spawn the agents
 
-One agent per chosen part, in a single turn, plus the ground-truth compile of review base section 1 when
-`arduino-cli` is available (it is not installed by default on this machine - say "nicht kompiliert" otherwise). Give
+One agent per chosen part, in a single turn, each with `model: opus` (review base section 1), plus the ground-truth
+compile of review base section 1 when an `arduino-cli` is available (standalone or the one bundled with the Arduino
+IDE - say "nicht kompiliert" otherwise). Give
 every agent "What this does", its part, paths and special care, the key questions, the failure cases, sections 2 to 5
 of the review base verbatim, and:
 
