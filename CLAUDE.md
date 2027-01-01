@@ -112,7 +112,9 @@ there is no internet on the slope). It polls `/live` every second (abort after 1
 dot and the sync state in the header) and, on its own timer, `/data` and `/status` every 3 s; `/data` never depends on `/live` answering.
 The results list scrolls inside its card and is rebuilt only when the CSV text changed, then jumps to the top
 so the newest time is visible. The day's best time, the gap per run and the `Excel` export (`;`, decimal comma,
-BOM) are computed in the browser from `/data`, in normal mode only; the board and `/data` know nothing of them. Confirmations and error messages use the page's own dialog (`ask()` /
+BOM) are computed in the browser from `/data`; best time and gap in normal mode only, from times cut to hundredths
+like on the display. A tap on a run takes it out of the best time on that phone (`localStorage`). The board and
+`/data` know nothing of all this. Confirmations and error messages use the page's own dialog (`ask()` /
 `notify()`) with tall buttons instead of `confirm()` / `alert()` - the page is used outdoors with cold fingers.
 
 ## Reviews

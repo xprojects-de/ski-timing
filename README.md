@@ -15,7 +15,7 @@ refreshed every second, the running time of each racer on course (up to 5 at onc
 header shows whether the page still reaches the finish unit, next to it the clock sync with the start unit
 (`Sync 7/15` while it runs, a check mark once it is complete), and the `CSV` link downloads the recorded
 times as a simple `id,time` file. In normal mode the results show the day's best time and, per run, the gap to
-it; the `Excel` link saves run, time and gap as a file German Excel opens directly (`;`, decimal comma). The access point uses WiFi channel 6: Apple devices keep switching to
+it; a tap on a run takes it out of the best time on that phone (a mistrigger stored as a far too short time); the `Excel` link saves run, time and gap as a file German Excel opens directly (`;`, decimal comma). The access point uses WiFi channel 6: Apple devices keep switching to
 that channel for AirDrop, and on another channel they lose a large part of the packets. That raw export is exactly the kind of timing-device output
 [Alpdesk Time Control](https://github.com/xprojects-de/alpdesk-time-control) — our sister project
 for running the rest of a club competition (start lists, scoring, PDFs, live results) — can take
