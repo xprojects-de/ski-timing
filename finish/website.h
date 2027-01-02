@@ -32,8 +32,6 @@ const char index_html[] PROGMEM = R"rawliteral(
         .best .time { font-size: 1.3rem; }
         .gap { margin-left: auto; margin-right: 14px; font-size: .9rem; font-weight: 600; font-variant-numeric: tabular-nums; }
         .good { color: #15803d; }
-        .off { color: #94a3b8; }
-        #results .row[data-key] { cursor: pointer; }
 
         .row { display: flex; align-items: baseline; justify-content: space-between; padding: 11px 14px; border-bottom: 1px solid #eef2f6; }
         .row:last-child { border-bottom: none; }
@@ -285,21 +283,12 @@ const char index_html[] PROGMEM = R"rawliteral(
             .filter(row => !isNaN(row.ms));
         }
 
-        // Runs taken out of the best time on this phone, as "nr,ms": a mistrigger stored as a far too short time would
-        // otherwise stay the best for the rest of the day, and a single time cannot be deleted on the unit.
-        let excluded = [];
-        try { excluded = JSON.parse(localStorage.getItem('excluded')) || []; } catch (e) {}
-
-        function rowKey(row) { return row.nr + "," + row.ms; }
-
-        // A time of 0 or less is a mistrigger and never counts.
-        function counts(row) { return row.ms > 0 && !excluded.includes(rowKey(row)); }
-
         // Fastest run of the day. None in continuous mode: its times count up from one start and are not comparable.
+        // A time of 0 or less is a mistrigger and never the best.
         function bestRow(rows) {
           if (isContinuous) return null;
           let best = null;
-          rows.forEach(row => { if (counts(row) && (best === null || row.ms < best.ms)) best = row; });
+          rows.forEach(row => { if (row.ms > 0 && (best === null || row.ms < best.ms)) best = row; });
           return best;
         }
 
@@ -310,35 +299,10 @@ const char index_html[] PROGMEM = R"rawliteral(
         function gapSeconds(row, best) { return ((hundredths(row.ms) - hundredths(best.ms)) / 100).toFixed(2); }
 
         function gapHTML(row, best) {
-          if (isContinuous || row.ms <= 0) return "";
-          if (!counts(row)) return "<span class='gap off'>nicht gewertet</span>";
-          if (!best) return "";
+          if (!best || row.ms <= 0) return "";
           if (row === best) return "<span class='gap good'>Bestzeit</span>";
           return "<span class='gap'>+" + gapSeconds(row, best) + "</span>";
         }
-
-        function toggleCounted(row) {
-          const key = rowKey(row);
-          const isOut = excluded.includes(key);
-          const run = "Nr. " + row.nr + " (" + seconds(row.ms) + " s) ";
-          const text = isOut ? run + "wieder für die Bestzeit werten?"
-                             : run + "nicht für die Bestzeit werten?\n\nDie Zeit bleibt gespeichert. Gilt nur auf diesem Handy.";
-          ask(text, isOut ? "Wieder werten" : "Nicht werten", () => {
-            excluded = isOut ? excluded.filter(k => k !== key) : excluded.concat(key);
-            saveExcluded();
-            showResults();
-          });
-        }
-
-        function saveExcluded() {
-          try { localStorage.setItem('excluded', JSON.stringify(excluded)); } catch (e) {}
-        }
-
-        document.getElementById('results').addEventListener('click', event => {
-          const element = event.target.closest('[data-key]');
-          const row = element && shownRows.find(r => rowKey(r) === element.dataset.key);
-          if (row) toggleCounted(row);
-        });
 
         function showResults() {
           const best = bestRow(shownRows);
@@ -351,9 +315,7 @@ const char index_html[] PROGMEM = R"rawliteral(
           let tableHTML = "";
           for (let i = shownRows.length - 1; i >= 0; i--) {
             const row = shownRows[i];
-            // Only a run that can be the best time can be taken out of it by a tap
-            const key = !isContinuous && row.ms > 0 ? " data-key='" + rowKey(row) + "'" : "";
-            tableHTML += "<div class='row'" + key + "><span class='name'>Nr. " + row.nr + "</span>" + gapHTML(row, best) +
+            tableHTML += "<div class='row'><span class='name'>Nr. " + row.nr + "</span>" + gapHTML(row, best) +
                          "<span class='time'>" + seconds(row.ms) + "<small>s</small></span></div>";
           }
           if (shownRows.length === 0) {
@@ -379,10 +341,6 @@ const char index_html[] PROGMEM = R"rawliteral(
               if (csv === shownCsv) return;
               shownCsv = csv;
               shownRows = parseRows(csv);
-              // An exclusion ends with its run, so run numbers starting again after a reset never inherit one
-              const keys = shownRows.map(rowKey);
-              excluded = excluded.filter(key => keys.includes(key));
-              saveExcluded();
               showResults();
               document.getElementById('results').scrollTop = 0;  // a new time must be seen at once, wherever the list was scrolled to
             })
@@ -413,7 +371,7 @@ const char index_html[] PROGMEM = R"rawliteral(
               const comma = ms => seconds(ms).replace('.', ',');
               let text = "Nr.;Zeit (s);Rückstand Bestzeit (s)\r\n";
               rows.forEach(row => {
-                text += row.nr + ";" + comma(row.ms) + ";" + (best && counts(row) ? gapSeconds(row, best).replace('.', ',') : "") + "\r\n";
+                text += row.nr + ";" + comma(row.ms) + ";" + (best && row.ms > 0 ? gapSeconds(row, best).replace('.', ',') : "") + "\r\n";
               });
 
               const now = new Date();
